@@ -351,7 +351,9 @@ class Summarizer:
             return text
         min_len = min(min_len, max(10, len(words) // 4))
         out = self.pipe(self.prefix + " ".join(words[: self.window]), max_length=max_len,
-                        min_length=min_len, do_sample=False, truncation=True, no_repeat_ngram_size=3)
+                        min_length=min_len, do_sample=False, truncation=True,
+                        no_repeat_ngram_size=3, num_beams=4, length_penalty=1.5,
+                        early_stopping=True)
         return out[0]["summary_text"].strip()
 
     # ---- one section / the overview

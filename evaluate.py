@@ -36,7 +36,7 @@ BEST = os.path.join(HERE, "models", "best.json")
 
 QA_CANDIDATES = ["distilbert-base-cased-distilled-squad",   # original v1 model (SQuAD 1.1, cannot abstain)
                  "deepset/roberta-base-squad2",
-                 "deepset/deberta-v3-base-squad2"]
+                 "deepset/deberta-v3-base-squad2"]          # v2 default — higher accuracy
 
 
 def log(msg):
@@ -71,7 +71,7 @@ RETRIEVERS = {   # name → HybridRetriever settings
     "minilm (v1 original)": dict(use_bm25=False, use_dense=True, use_rerank=False,
                                  dense_model="sentence-transformers/all-MiniLM-L6-v2"),
     "bm25": dict(use_bm25=True, use_dense=False, use_rerank=False),
-    "bge dense": dict(use_bm25=False, use_dense=True, use_rerank=False),
+    "bge-base dense": dict(use_bm25=False, use_dense=True, use_rerank=False),
     "hybrid": dict(use_bm25=True, use_dense=True, use_rerank=False),
     "hybrid+rerank": dict(use_bm25=True, use_dense=True, use_rerank=True),
 }
@@ -127,11 +127,11 @@ def eval_retrieval(n_articles: int) -> dict:
 STEPS = [
     ("1. Original v1: DistilBERT (SQuAD 1.1) + MiniLM search",
      dict(qa="distilbert-base-cased-distilled-squad", ret="minilm (v1 original)", fusion=False, threshold=0.2)),
-    ("2. + Hybrid search (BM25 + bge) + reranker",
+    ("2. + Hybrid search (BM25 + bge-base) + reranker",
      dict(qa="distilbert-base-cased-distilled-squad", ret="hybrid+rerank", fusion=False, threshold=0.2)),
     ("3. + SQuAD v2 model that can say 'not found' (RoBERTa-base)",
      dict(qa="deepset/roberta-base-squad2", ret="hybrid+rerank", fusion=False, threshold=0.2)),
-    ("4. + Score fusion + tuned 'not found' threshold",
+    ("4. + Score fusion + span voting + tuned threshold",
      dict(qa="deepset/roberta-base-squad2", ret="hybrid+rerank", fusion=True, threshold="tune")),
     ("5. + Stronger reader: DeBERTa-v3-base",
      dict(qa="deepset/deberta-v3-base-squad2", ret="hybrid+rerank", fusion=True, threshold="tune")),

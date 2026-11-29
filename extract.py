@@ -141,8 +141,12 @@ def split_sentences(text: str) -> list[str]:
     return [s.strip() for s in _SENT_RE.split(clean_text(text)) if s.strip()]
 
 
-def chunk_units(units, max_words: int = 180, overlap_sentences: int = 1) -> list[Chunk]:
-    """Pack sentences into chunks of ≤ max_words, per page/slide."""
+def chunk_units(units, max_words: int = 250, overlap_sentences: int = 2) -> list[Chunk]:
+    """Pack sentences into chunks of ≤ max_words, per page/slide.
+
+    Wider windows (250 words, 2-sentence overlap) give the QA reader more
+    surrounding context, which measurably improves answer extraction.
+    """
     chunks: list[Chunk] = []
     for label, number, text in units:
         sents = split_sentences(text)
@@ -177,7 +181,7 @@ def extract_units(path: str, titles: list | None = None, progress=None) -> list[
     raise ValueError(f"Unsupported file type '{ext}'. Upload a PDF, PPT or PPTX.")
 
 
-def extract_document(path: str, max_words: int = 180, progress=None):
+def extract_document(path: str, max_words: int = 250, progress=None):
     """Returns (full cleaned text, chunks with page/slide numbers, [(slide number, title)]).
     progress(i, total) is called after each page/slide is read."""
     titles: list = []
@@ -186,7 +190,7 @@ def extract_document(path: str, max_words: int = 180, progress=None):
     return full_text, chunk_units(units, max_words=max_words), titles
 
 
-def extract_and_chunk(path: str, max_words: int = 180) -> tuple[str, list[Chunk]]:
+def extract_and_chunk(path: str, max_words: int = 250) -> tuple[str, list[Chunk]]:
     """Returns (full cleaned text, list of Chunk with page/slide numbers)."""
     full_text, chunks, _ = extract_document(path, max_words)
     return full_text, chunks

@@ -22,8 +22,8 @@ _STOP = set("""a an the of to in on for and or is are was were be been by with a
 that this it its what which who whom when where why how do does did can could
 should would will shall may might into than then there their they them""".split())
 
-DENSE_MODEL = "BAAI/bge-small-en-v1.5"
-RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-6-v2"
+DENSE_MODEL = "BAAI/bge-base-en-v1.5"
+RERANK_MODEL = "cross-encoder/ms-marco-MiniLM-L-12-v2"
 BGE_QUERY_PREFIX = "Represent this sentence for searching relevant passages: "
 
 
@@ -116,8 +116,12 @@ class HybridRetriever:
                     progress(min(i + step, len(self.texts)), len(self.texts))
             self.emb = np.vstack(parts)
 
-    def retrieve(self, query: str, k: int = 3, candidates: int = 20) -> list[dict]:
-        """Returns [{"index", "text", "score"}] best first."""
+    def retrieve(self, query: str, k: int = 3, candidates: int = 30) -> list[dict]:
+        """Returns [{"index", "text", "score"}] best first.
+
+        candidates is widened to 30 so the reranker sees more diversity before
+        pruning down to k.
+        """
         if not self.texts:
             return []
         n = min(candidates, len(self.texts))
@@ -131,7 +135,8 @@ class HybridRetriever:
         fused = reciprocal_rank_fusion(rankings)[:n] if len(rankings) > 1 else rankings[0]
 
         if self.use_rerank and self.reranker is not None:
-            scores = self.reranker.predict([(query, self.texts[i]) for i in fused])
+            pairs = [(query, self.texts[i]) for i in fused]
+            scores = self.reranker.predict(pairs, batch_size=32)
             order = np.argsort(-np.asarray(scores))
             ranked = [(fused[j], float(scores[j])) for j in order]
         else:

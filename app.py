@@ -202,9 +202,9 @@ def on_ask(message, history, doc):
 
 
 # ---------------------------------------------------------------------- UI
-FOOTER = ('<p class="da-help" style="padding:14px 4px">Summaries by a Qwen2.5 model, answers by RoBERTa trained on '
-          'SQuAD 2.0, search by bge-small and a MiniLM reranker. Everything runs on this computer; '
-          'documents are never uploaded anywhere.</p>')
+FOOTER = ('<p class="da-help" style="padding:14px 4px">Summaries by a Qwen2.5 model, answers by DeBERTa-v3 trained on '
+          'SQuAD 2.0 with span voting, search by bge-base + BM25 hybrid with a 12-layer MiniLM reranker. Everything '
+          'runs on this computer; documents are never uploaded anywhere.</p>')
 
 with gr.Blocks(title="Doc Assistant", theme=THEME, css=CSS + PROGRESS_CSS) as demo:
     doc_state = gr.State(None)
