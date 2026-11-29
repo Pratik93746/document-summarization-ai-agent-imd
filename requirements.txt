@@ -1,0 +1,18 @@
+# Core (Python 3.10–3.12)
+torch>=2.2
+transformers>=4.46,<5
+datasets>=2.19
+accelerate>=0.26
+sentence-transformers>=3.0
+sentencepiece
+protobuf
+# Documents
+pymupdf>=1.24
+python-pptx>=1.0
+# Evaluation
+rouge_score
+# UI
+gradio>=5,<6
+# Tests
+pytest
+reportlab
