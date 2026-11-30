@@ -56,6 +56,91 @@ def answer_sentence(context: str, start: int, end: int) -> str:
     return context[left:right].strip()
 
 
+_STOP_WORDS = set(
+    "a an the of to in on for and or is are was were be been by with at from as "
+    "that this it its what which who whom when where why how do does did can could "
+    "should would will shall may might into than then there their they them about".split()
+)
+_QUESTION_START = re.compile(
+    r"^\s*(?:what|who|whom|whose|which|when|where|why|how|"
+    r"is|are|was|were|do|does|did|can|could|should|would|will|shall|may|might|"
+    r"explain|describe|define|list|name|tell|summarize|give)\b",
+    re.I,
+)
+
+
+def align_query_case(question: str, context: str) -> str:
+    """Align casing of query words to match words in *context* (e.g. 'glove' -> 'GloVe').
+
+    Cased QA models (DeBERTa-v3, RoBERTa) tokenize 'glove' and 'GloVe' differently;
+    matching the document's casing lets the reader recognise acronyms and proper nouns.
+    """
+    # Prefer mixed-case / uppercase forms from context if a word appears multiple ways
+    ctx_forms: dict[str, str] = {}
+    for tok in re.findall(r"[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*", context):
+        low = tok.lower()
+        if low in _STOP_WORDS:
+            continue
+        prev = ctx_forms.get(low)
+        if prev is None or (prev.islower() and not tok.islower()):
+            ctx_forms[low] = tok
+
+    def _replace(m: re.Match) -> str:
+        word = m.group(0)
+        return ctx_forms.get(word.lower(), word)
+
+    return re.sub(r"[A-Za-z0-9]+(?:[-'][A-Za-z0-9]+)*", _replace, question)
+
+
+def format_qa_query(question: str, context: str) -> str:
+    """Align casing with *context* and wrap bare keyword searches as a question."""
+    q = align_query_case(question.strip(), context)
+    words = q.split()
+    if "?" not in q and 1 <= len(words) <= 4 and not _QUESTION_START.match(q):
+        q = f"What is {q}?"
+    return q
+
+
+def keyword_fallback(question: str, chunks: list[dict]) -> dict | None:
+    """Case-insensitive sentence fallback when extractive QA abstains on a term present in the doc."""
+    terms = [
+        t for t in re.findall(r"[A-Za-z0-9]+", question.lower())
+        if len(t) >= 2 and t not in _STOP_WORDS
+    ]
+    if not terms:
+        return None
+
+    best_hit: dict | None = None
+    best_score = 0.0
+    is_keyword_query = "?" not in question and len(question.split()) <= 4 and not _QUESTION_START.match(question)
+    min_ratio = 0.5 if is_keyword_query else 0.75
+
+    for ch in chunks:
+        ctx = ch.get("text", "")
+        if not ctx.strip():
+            continue
+        # Split into sentences
+        sents = [s.strip() for s in re.split(r"(?<=[.!?])\s+", ctx) if s.strip()]
+        if not sents:
+            sents = [ctx.strip()]
+        for sent in sents:
+            matched = sum(1 for t in terms if re.search(rf"\b{re.escape(t)}\b", sent, re.I))
+            ratio = matched / len(terms)
+            if matched > 0 and ratio >= min_ratio:
+                # Prefer sentences matching more terms and from higher-ranked chunks
+                score = ratio + 0.01 * matched
+                if score > best_score:
+                    best_score = score
+                    best_hit = {
+                        **ch,
+                        "answer": sent,
+                        "evidence": sent,
+                        "qa_score": 0.5,
+                        "score": 0.5,
+                    }
+    return best_hit
+
+
 def pick_best(candidates: list[dict], threshold: float) -> dict | None:
     """Highest-scoring non-empty candidate, with multi-span voting.
 
@@ -107,8 +192,9 @@ class QASystem:
 
     def predict_span(self, question: str, context: str) -> dict:
         """Single-context prediction (used for SQuAD evaluation). '' = no answer."""
-        r = self.pipe(question=question, context=context, handle_impossible_answer=True,
-                      max_answer_len=40)
+        q = align_query_case(question, context)
+        r = self.pipe(question=q, context=context, handle_impossible_answer=True,
+                      max_answer_len=50)
         return r[0] if isinstance(r, list) else r
 
     def best_candidate(self, question: str, chunks: list[dict]) -> dict | None:
@@ -129,8 +215,9 @@ class QASystem:
             ctx = ch["text"]
             if not ctx.strip():
                 continue
+            q = format_qa_query(question, ctx)
             try:
-                out = self.pipe(question=question, context=ctx, top_k=5,
+                out = self.pipe(question=q, context=ctx, top_k=5,
                                 handle_impossible_answer=True, max_answer_len=50)
             except Exception:
                 continue
@@ -145,6 +232,9 @@ class QASystem:
         """chunks: [{"text", "retrieval_score"?, ...}] → best answer with evidence."""
         best = self.best_candidate(question, chunks)
         if best is None or best["score"] < self.threshold:
+            fallback = keyword_fallback(question, chunks)
+            if fallback is not None:
+                return {**fallback, "found": True, "sources": chunks}
             return {"answer": NOT_FOUND, "score": 0.0, "evidence": "", "found": False,
                     "sources": chunks}
         return {**best, "found": True, "sources": chunks}

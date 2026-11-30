@@ -147,10 +147,10 @@ class DocAgent:
                 out = None
                 for out in self._generate_summary(doc):
                     job["partial"] = out
-                job["final"] = doc["summary"] = out
                 model = self._summary_model()
                 if model and out and out.get("done"):
                     cache_put(doc["hash"], model, out)
+                job["final"] = doc["summary"] = out
                 print(f"[timing] summary ready in {time.time() - t0:.1f}s", flush=True)
             except Exception as e:
                 job["error"] = e

@@ -396,3 +396,16 @@ def test_clean_bullets_drops_bare_slide_titles_but_keeps_short_facts():
                          "The DFA reads the input one symbol at a time."], src)
     assert "How a DFA Computes." not in out and "Moore and Mealy Machines." not in out
     assert "Onset was on 30 May." in out
+
+
+def test_case_insensitive_query_alignment_and_fallback():
+    from qa import align_query_case, format_qa_query, keyword_fallback
+    ctx = "GloVe is an unsupervised learning algorithm for obtaining vector representations for words."
+    assert align_query_case("what is glove?", ctx) == "what is GloVe?"
+    assert format_qa_query("glove", ctx) == "What is GloVe?"
+    assert format_qa_query("What is glove?", ctx) == "What is GloVe?"
+
+    chunks = [{"text": ctx, "citation": "Slide 4"}]
+    hit = keyword_fallback("glove", chunks)
+    assert hit is not None and "GloVe" in hit["answer"] and hit["citation"] == "Slide 4"
+    assert keyword_fallback("quantum teleportation", chunks) is None
