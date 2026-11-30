@@ -190,7 +190,7 @@ def is_supported(claim: str, source_words: set[str], source_pairs: set, min_supp
     return missing <= (1 if len(pairs) >= 8 else 0)
 
 
-def clean_bullets(bullets: list[str], source: str, max_n: int = 5, min_support: float = 0.55,
+def clean_bullets(bullets: list[str], source: str, max_n: int = 5, min_support: float = 0.8,
                   min_words: int = 4, fallback_n: int = 3) -> list[str]:
     """Keep only bullets the source text supports; drop fragments, table noise, and repeats.
 
@@ -207,7 +207,7 @@ def clean_bullets(bullets: list[str], source: str, max_n: int = 5, min_support: 
     for b in bullets:
         b = _clean_markdown_math(b).rstrip(" -:")
         if (len(b.split()) < min_words or is_title_like(b) or _is_table_or_noise(b)
-                or support(b, src) < min_support or is_repeat(b)):
+                or not is_supported(b, src, src_pairs, min_support) or is_repeat(b)):
             continue
         kept.append(b)
         if len(kept) == max_n:
