@@ -68,55 +68,84 @@ footer { display:none !important; }
 .dark .da-rail button.primary { color:#0B0F17 !important; }
 
 /* reading pane */
-.da-pane { background:var(--da-surface) !important; border:1px solid var(--da-line) !important; border-radius:14px !important;
-           padding:10px 22px 22px !important; box-shadow:var(--da-shadow) !important; }
-.da-pane .tab-nav button { font-size:0.93rem; font-weight:600; padding:8px 14px; }
-.da-page { font-family:var(--da-sans); color:var(--da-ink); font-size:0.97rem; line-height:1.62; max-width:82ch; }
-.da-page h2 { font-family:var(--da-sans); font-size:0.82rem; font-weight:750; text-transform:uppercase;
-              letter-spacing:0.06em; color:var(--da-slate); margin:24px 0 10px; padding-bottom:6px;
+.da-pane { background:var(--da-surface) !important; border:1px solid var(--da-line) !important; border-radius:16px !important;
+           padding:12px 24px 24px !important; box-shadow:var(--da-shadow) !important; }
+.da-pane .tab-nav { border-bottom:1px solid var(--da-line) !important; margin-bottom:14px !important; gap:6px !important; }
+.da-pane .tab-nav button { font-size:0.92rem !important; font-weight:600 !important; padding:9px 16px !important;
+                           border-radius:8px 8px 0 0 !important; transition:color .15s ease, background .15s ease; }
+.da-pane .tab-nav button.selected { color:var(--da-blue) !important; border-bottom:2px solid var(--da-blue) !important; }
+.da-page { font-family:var(--da-sans); color:var(--da-ink); font-size:0.96rem; line-height:1.65; max-width:86ch; }
+.da-page h2 { font-family:var(--da-sans); font-size:0.78rem; font-weight:750; text-transform:uppercase;
+              letter-spacing:0.08em; color:var(--da-slate); margin:24px 0 12px; padding-bottom:6px;
               border-bottom:1px solid var(--da-line); }
-.da-page h2:first-child { margin-top:10px; }
-.da-overview { background:var(--da-paper); border:1px solid var(--da-line); border-radius:10px; padding:14px 16px;
-               font-family:var(--da-serif); font-size:1.02rem; line-height:1.65; }
+.da-page h2:first-child { margin-top:6px; }
+.da-overview { background:linear-gradient(135deg, var(--da-blue-soft), transparent 70%), var(--da-paper);
+               border:1px solid var(--da-line); border-left:4px solid var(--da-blue); border-radius:12px;
+               padding:16px 18px; font-family:var(--da-serif); font-size:1.03rem; line-height:1.68; }
 .da-page p { margin:0 0 6px; }
 .da-muted { color:var(--da-slate); font-style:italic; }
+.da-topics-grid { display:flex; flex-direction:column; gap:12px; }
+.da-topic-card { background:var(--da-paper); border:1px solid var(--da-line); border-radius:12px;
+                 padding:14px 16px; transition:border-color .15s ease, box-shadow .15s ease; }
+.da-topic-card:hover { border-color:var(--da-blue); box-shadow:0 2px 10px rgba(37,99,235,0.06); }
+.da-topic-head { display:flex; align-items:center; justify-content:space-between; gap:12px; margin-bottom:8px; }
+.da-topic-left { display:flex; align-items:center; gap:10px; min-width:0; }
+.da-topic-num { font-size:0.74rem; font-weight:750; color:var(--da-blue); background:var(--da-blue-soft);
+                border-radius:6px; padding:2px 7px; font-variant-numeric:tabular-nums; flex:none; }
+.da-topic-title { font-family:var(--da-sans); font-size:1.02rem; font-weight:700; color:var(--da-ink); margin:0; }
+.da-sec-label { font-family:var(--da-sans); font-size:0.75rem; font-weight:650; color:var(--da-slate);
+                background:var(--da-surface); border:1px solid var(--da-line); border-radius:999px;
+                padding:3px 10px; white-space:nowrap; flex:none; }
 .da-sec { display:grid; grid-template-columns:7.5rem 1fr; gap:6px 18px; padding:14px 0;
           border-bottom:1px solid var(--da-line); }
 .da-sec:last-of-type { border-bottom:none; }
-.da-sec-label { font-family:var(--da-sans); font-size:0.78rem; font-weight:650; color:var(--da-blue);
-                background:var(--da-blue-soft); border-radius:6px; padding:4px 8px; height:fit-content;
-                text-align:center; margin-top:2px; }
-.da-topic-title { font-family:var(--da-sans); font-size:1.02rem; font-weight:700; color:var(--da-ink); margin:0 0 6px; }
-.da-examples { margin-top:10px; padding:10px 14px; border-left:3px solid var(--da-blue); background:var(--da-blue-soft);
-               border-radius:0 8px 8px 0; font-size:0.92rem; }
-.da-examples-label { font-family:var(--da-sans); font-size:0.72rem; font-weight:750; text-transform:uppercase;
-                     letter-spacing:0.05em; color:var(--da-blue); margin-bottom:4px; }
-.da-page ul.da-points, .da-sec ul { margin:0; padding-left:1.15rem; list-style:disc outside; }
-.da-page ul.da-points li, .da-sec ul li { list-style-type:disc; margin:3px 0 5px; padding-left:2px; }
+.da-examples { margin-top:10px; padding:10px 14px; border-left:3px solid var(--da-blue); background:var(--da-surface);
+               border-radius:0 8px 8px 0; font-size:0.91rem; border-top:1px solid var(--da-line);
+               border-right:1px solid var(--da-line); border-bottom:1px solid var(--da-line); }
+.da-examples-label { font-family:var(--da-sans); font-size:0.7rem; font-weight:750; text-transform:uppercase;
+                     letter-spacing:0.06em; color:var(--da-blue); margin-bottom:4px; }
+.da-page ul.da-points, .da-topic-card ul, .da-sec ul { margin:0; padding-left:1.15rem; list-style:disc outside; }
+.da-page ul.da-points li, .da-topic-card ul li, .da-sec ul li { list-style-type:disc; margin:3px 0 5px; padding-left:2px; }
 .da-page li::marker { color:var(--da-blue); }
 mark.da-cite, .da-chat mark { background:var(--da-mark); color:var(--da-mark-ink); font-family:var(--da-sans);
-  font-size:0.76em; font-weight:650; padding:2px 7px; border-radius:5px; white-space:nowrap; margin-left:4px; }
+  font-size:0.75em; font-weight:650; padding:2px 8px; border-radius:999px; white-space:nowrap; margin-left:6px; }
 .da-page details { margin-top:18px; font-family:var(--da-sans); background:var(--da-paper);
-                   border:1px solid var(--da-line); border-radius:10px; padding:10px 14px; }
+                   border:1px solid var(--da-line); border-radius:12px; padding:12px 16px; }
 .da-page summary { cursor:pointer; font-weight:650; font-size:0.92rem; padding:2px 0; }
-.da-page details ol { columns:2 18rem; column-gap:2rem; margin:8px 0 4px; padding-left:1.4rem; font-size:0.9rem; }
-.da-empty { padding:56px 16px; color:var(--da-slate); font-family:var(--da-sans); max-width:52ch; margin:0 auto; text-align:center; }
-.da-empty strong { display:block; color:var(--da-ink); font-size:1.1rem; margin-bottom:6px; }
+.da-page details ol { columns:2 18rem; column-gap:2rem; margin:10px 0 4px; padding-left:1.4rem; font-size:0.89rem; }
+.da-empty { padding:44px 20px; color:var(--da-slate); font-family:var(--da-sans); max-width:56ch; margin:12px auto;
+            text-align:center; background:var(--da-paper); border:1px dashed var(--da-line); border-radius:14px; }
+.da-empty strong { display:block; color:var(--da-ink); font-size:1.12rem; margin:10px 0 6px; }
+.da-steps { display:grid; grid-template-columns:repeat(3, 1fr); gap:10px; margin-top:18px; text-align:left; }
+.da-step { background:var(--da-surface); border:1px solid var(--da-line); border-radius:10px; padding:10px 12px;
+           font-size:0.8rem; line-height:1.4; }
+.da-step b { display:block; color:var(--da-blue); font-size:0.74rem; text-transform:uppercase;
+             letter-spacing:0.05em; margin-bottom:2px; }
 
 /* chat */
-.da-chat .message { font-family:var(--da-serif); font-size:1rem; line-height:1.55; }
-.da-chat .message blockquote { border-left:3px solid var(--da-line); margin:6px 0; padding-left:10px; color:var(--da-slate); }
-.da-suggest { gap:8px !important; }
-.da-suggest button { background:transparent !important; border:1px solid var(--da-line) !important; color:var(--da-ink) !important;
-  font-weight:500 !important; font-size:0.84rem !important; text-align:left !important; justify-content:flex-start !important;
-  box-shadow:none !important; }
-.da-suggest button:hover { border-color:var(--da-blue) !important; color:var(--da-blue) !important; }
+.da-chat { border:1px solid var(--da-line) !important; border-radius:12px !important; background:var(--da-paper) !important; }
+.da-chat .message { font-family:var(--da-sans); font-size:0.95rem; line-height:1.6; }
+.da-chat .message blockquote { border-left:3px solid var(--da-blue); background:var(--da-blue-soft);
+                               border-radius:0 6px 6px 0; margin:8px 0; padding:6px 12px; color:var(--da-ink);
+                               font-size:0.9rem; }
+.da-suggest { gap:8px !important; margin-top:4px !important; }
+.da-suggest button { background:var(--da-paper) !important; border:1px solid var(--da-line) !important;
+  color:var(--da-ink) !important; font-weight:500 !important; font-size:0.83rem !important;
+  text-align:left !important; justify-content:flex-start !important; border-radius:999px !important;
+  padding:6px 12px !important; box-shadow:none !important; transition:all .15s ease; }
+.da-suggest button:hover { border-color:var(--da-blue) !important; color:var(--da-blue) !important;
+  background:var(--da-blue-soft) !important; }
 button.da-clear { background:transparent !important; border:none !important; box-shadow:none !important;
   color:var(--da-slate) !important; font-weight:500 !important; width:auto !important; flex:none !important;
   align-self:flex-end; padding:4px 0 !important; }
 button.da-clear:hover { color:var(--da-ink) !important; text-decoration:underline; }
-.da-ask-row button.primary { background:var(--da-blue) !important; border-color:var(--da-blue) !important; color:#fff !important; }
-.dark .da-ask-row button.primary { color:#10151C !important; }
+.da-ask-row { background:var(--da-paper); border:1px solid var(--da-line); border-radius:12px; padding:6px 8px;
+              margin-top:8px; transition:border-color .15s ease, box-shadow .15s ease; }
+.da-ask-row:focus-within { border-color:var(--da-blue); box-shadow:0 0 0 3px var(--da-blue-soft); }
+.da-ask-row textarea { background:transparent !important; border:none !important; box-shadow:none !important; }
+.da-ask-row button.primary { background:var(--da-blue) !important; border-color:var(--da-blue) !important;
+  color:#fff !important; border-radius:8px !important; font-weight:600 !important; }
+.dark .da-ask-row button.primary { color:#0B0F17 !important; }
 
 /* small screens */
 @media (max-width: 720px) {
@@ -182,8 +211,20 @@ def _cite(c: str) -> str:
 
 def summary_html(summary: dict | None) -> str:
     if not summary:
-        return ('<div class="da-empty"><strong>No summary yet</strong>Upload a document to start. '
-                'Its summary is written straight away and appears here, a few slides at a time.</div>')
+        return (
+            '<div class="da-empty">'
+            '<svg width="42" height="42" viewBox="0 0 34 34" aria-hidden="true">'
+            '<rect x="5" y="3" width="22" height="28" rx="3" fill="none" stroke="var(--da-blue)" stroke-width="1.8"/>'
+            '<path d="M10 11h12M10 16h12M10 21h7" stroke="var(--da-slate)" stroke-width="1.8" stroke-linecap="round"/></svg>'
+            '<strong>Upload a document to begin</strong>'
+            'Drop a PDF, PPT, or PPTX on the left. Doc Assistant extracts every slide or page, '
+            'organizes topics with examples, and answers your questions with citations.'
+            '<div class="da-steps">'
+            '<div class="da-step"><b>1. Upload</b>PDF, PPTX or PPT parsed locally</div>'
+            '<div class="da-step"><b>2. Summarize</b>Topics, summaries &amp; examples</div>'
+            '<div class="da-step"><b>3. Ask</b>Grounded answers with citations</div>'
+            '</div></div>'
+        )
     out = ['<article class="da-page">', "<h2>Overview</h2>"]
     if summary.get("overview"):
         out.append(f'<div class="da-overview">{esc(summary["overview"])}</div>')
@@ -192,17 +233,22 @@ def summary_html(summary: dict | None) -> str:
     else:
         out.append('<p class="da-muted">Reading the first slides…</p>')
     if summary.get("topics"):
-        out.append("<h2>Topics &amp; breakdown</h2>")
-        for t in summary["topics"]:
+        out.append('<h2>Topics &amp; breakdown</h2><div class="da-topics-grid">')
+        for idx, t in enumerate(summary["topics"], 1):
             items = "".join(f"<li>{esc(b)}</li>" for b in t.get("summary", []))
             ex_html = ""
             if t.get("examples"):
                 ex_items = "".join(f"<li>{esc(e)}</li>" for e in t["examples"])
                 ex_html = f'<div class="da-examples"><div class="da-examples-label">Examples &amp; key details</div><ul>{ex_items}</ul></div>'
             out.append(
-                f'<div class="da-sec"><div class="da-sec-label">{esc(t["label"])}</div>'
-                f'<div><div class="da-topic-title">{esc(t["topic"])}</div><ul>{items}</ul>{ex_html}</div></div>'
+                f'<div class="da-topic-card">'
+                f'<div class="da-topic-head">'
+                f'<div class="da-topic-left"><span class="da-topic-num">{idx:02d}</span>'
+                f'<div class="da-topic-title">{esc(t["topic"])}</div></div>'
+                f'<div class="da-sec-label">{esc(t["label"])}</div></div>'
+                f'<ul>{items}</ul>{ex_html}</div>'
             )
+        out.append("</div>")
     elif summary.get("sections"):
         out.append("<h2>Section by section</h2>")
         for label, bullets in summary["sections"]:
