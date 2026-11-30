@@ -107,10 +107,6 @@ button.da-clear:hover { color:var(--da-ink) !important; text-decoration:underlin
 .da-ask-row button.primary { background:var(--da-blue) !important; border-color:var(--da-blue) !important; color:#fff !important; }
 .dark .da-ask-row button.primary { color:#10151C !important; }
 
-/* accuracy */
-.da-acc { font-size:0.95rem; }
-.da-acc table { font-variant-numeric:tabular-nums; }
-
 /* small screens */
 @media (max-width: 720px) {
   .da-sec { grid-template-columns:1fr; }

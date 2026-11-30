@@ -44,43 +44,6 @@ def format_summary(summary: dict) -> str:
     return "\n".join(md) or "_No text found in this document._"
 
 
-def accuracy_markdown() -> str:
-    path = os.path.join(HERE, "results.json")
-    if not os.path.exists(path):
-        return ("**No accuracy results yet.** Run `Evaluate_and_Improve.command` (about an hour on this Mac); "
-                "the baseline-to-improved scores then appear here.")
-    r = json.load(open(path))
-    md = []
-    if "improvement" in r:
-        rows = r["improvement"]
-        md += ["### Accuracy improvement (whole agent on full documents)",
-               f"{rows[0]['n']} questions on {rows[0]['documents']} held-out documents (SQuAD v2 dev, "
-               "incl. questions whose answer is not in the document).", "",
-               "| Step | Exact match | F1 | Answerable F1 | 'Not found' accuracy |", "|---|---|---|---|---|"]
-        md += [f"| {x['step']} | {x['exact']} | **{x['f1']}** | {x.get('has_ans_f1', '–')} | {x.get('no_ans_exact', '–')} |"
-               for x in rows]
-        gain = round(max(x["f1"] for x in rows) - rows[0]["f1"], 2)
-        md += ["", f"**Improvement over the original: +{gain} F1 points.**", ""]
-    if "qa" in r:
-        md += ["### Question answering (SQuAD v2 dev)", "| Model | Exact match | F1 |", "|---|---|---|"]
-        md += [f"| {m} | {s['exact']} | {s['f1']} |" for m, s in r["qa"].items()]
-    if "end_to_end" in r and "improvement" not in r:
-        e = r["end_to_end"]
-        md += ["", "### Whole agent on full documents",
-               f"Exact match **{e['exact']}** · F1 **{e['f1']}** · {e['n']} questions, {e['documents']} documents "
-               f"({e['qa_model']}, {e['retriever']})"]
-    if "retrieval" in r:
-        md += ["", "### Retrieval (right passage found)", "| Method | Top-1 | Top-3 |", "|---|---|---|"]
-        md += [f"| {m} | {s['recall@1']:.1%} | {s['recall@3']:.1%} |" for m, s in r["retrieval"].items()]
-    if "summarization" in r:
-        md += ["", "### Summarisation (CNN/DailyMail, ROUGE)", "| Model | R-1 | R-2 | R-L |", "|---|---|---|---|"]
-        md += [f"| {m} | {s['rouge1']} | {s['rouge2']} | {s['rougeL']} |" for m, s in r["summarization"].items()]
-    best = os.path.join(HERE, "models", "best.json")
-    if os.path.exists(best):
-        md += ["", f"**In use:** `{json.dumps(json.load(open(best)))}`"]
-    return "\n".join(md)
-
-
 # --------------------------------------------------------------- callbacks
 def _in_background(fn):
     """Run fn in a thread so the UI can keep updating the progress bar meanwhile."""
@@ -232,9 +195,6 @@ with gr.Blocks(title="Doc Assistant", theme=THEME, css=CSS + PROGRESS_CSS) as de
                     with gr.Row(elem_classes="da-suggest"):
                         suggestions = [gr.Button(visible=False, size="sm", variant="secondary") for _ in range(3)]
                     clear_btn = gr.Button("Clear conversation", size="sm", variant="secondary", elem_classes="da-clear")
-                with gr.Tab("Accuracy", id="accuracy"):
-                    acc_md = gr.Markdown(accuracy_markdown(), elem_classes="da-acc")
-                    gr.Button("Refresh results", size="sm").click(accuracy_markdown, outputs=acc_md)
     gr.HTML(FOOTER)
 
     upload_outputs = [doc_state, doc_info, summary_view, chat, upload_bar, summary_bar, sum_btn, *suggestions]
