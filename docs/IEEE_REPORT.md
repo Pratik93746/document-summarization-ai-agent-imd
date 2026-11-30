@@ -20,12 +20,12 @@ To address these challenges, this work implements **Doc Assistant**, an end-to-e
 
 ## II. SYSTEM ARCHITECTURE
 
-The system is organized into five modular layers coordinated by `DocAgent` (`agent.py`):
-- **Extraction Layer (`extract.py`)**: Converts `.pdf`, `.ppt`, and `.pptx` files into sentence-bounded `Chunk` objects of up to 250 words with a 2-sentence overlap, preserving page/slide boundaries and citations.
-- **Retrieval Layer (`retriever.py`)**: Builds an in-memory BM25 index and normalized dense embedding matrix, fusing top-30 rankings via RRF and reranking with a 12-layer cross-encoder.
-- **Summarization Layer (`summarize.py`)**: Groups consecutive pages (max 3) or slides (max 4) into sections, prompts `Qwen2.5` (or falls back to `facebook/bart-large-cnn` with 4-beam search), validates bullet faithfulness via stem/bigram support, and caches results on disk by SHA-1 file hash.
-- **Question-Answering Layer (`qa.py`, `agent.py`)**: Executes extractive QA, multi-turn follow-up query expansion, and grounded RAG generation.
-- **Interface Layer (`app.py`, `ui.py`, `progress_ui.py`)**: Provides a Gradio web interface with **Summary**, **Ask questions**, **Search document**, and **Study quiz** tabs, plus Markdown export.
+The system is organized into five modular layers:
+- **Extraction Layer**: Converts `.pdf`, `.ppt`, and `.pptx` files into sentence-bounded chunks of up to 250 words with a 2-sentence overlap, preserving page/slide boundaries and citations.
+- **Retrieval Layer**: Builds an in-memory BM25 index and normalized dense embedding matrix, fusing top-30 rankings via RRF and reranking with a 12-layer cross-encoder.
+- **Summarization Layer**: Groups consecutive pages (max 3) or slides (max 4) into sections, prompts `Qwen2.5` (or falls back to `facebook/bart-large-cnn` with 4-beam search), validates bullet faithfulness via stem/bigram support, and caches results on disk by SHA-1 file hash.
+- **Question-Answering Layer**: Executes extractive QA, multi-turn follow-up query expansion, and grounded RAG generation.
+- **Interface Layer**: Provides a Gradio web interface with **Summary**, **Ask questions**, **Search document**, and **Study quiz** tabs, plus Markdown export.
 
 ---
 
