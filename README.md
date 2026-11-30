@@ -1,6 +1,6 @@
-# 📄 Doc Assistant — Offline PDF & PPT/PPTX Summarizer and Q&A Agent
+# 📄 Document Summarization with AI Agent (IMD)
 
-**Doc Assistant** is a 100% local, privacy-preserving document intelligence application. Upload any **PDF, PPT, or PPTX** file to generate an organized **Topic → Summary → Examples** breakdown and ask natural-language or keyword questions answered strictly from the document—with page/slide citations and zero external API keys.
+**Document Summarization with AI Agent (Doc Assistant)** is a 100% local, privacy-preserving document intelligence application. Upload any **PDF, PPT, or PPTX** file to generate an organized **Topic → Summary → Examples** breakdown and ask natural-language or keyword questions answered strictly from the document—with page/slide citations and zero external API keys.
 
 > **For team members:** See [docs/WORKFLOW.md](docs/WORKFLOW.md) for a step-by-step technical walkthrough of every stage, data structure, and design decision.
 
@@ -62,8 +62,8 @@
 ### 1. Clone & Install
 
 ```bash
-git clone https://github.com/Pratik93746/document-summerization-IMD.git
-cd document-summerization-IMD
+git clone https://github.com/Pratik93746/document-summarization-ai-agent-imd.git
+cd document-summarization-ai-agent-imd
 
 python3 -m venv .venv
 source .venv/bin/activate
