@@ -89,12 +89,59 @@ The Gradio interface (`app.py`, `ui.py`) provides four workspaces:
 
 ---
 
-## 5. Model Training and Evaluation Framework
+## 5. Models, Datasets, and Training Specifications
 
-In addition to pretrained inference, the repository includes reproducible fine-tuning and benchmarking scripts:
-- **QA Fine-Tuning (`train_qa.py`)**: Supports fine-tuning `distilroberta-base` (quick preset: 20,000 SQuAD v2 examples, 2 epochs) and `roberta-base` (full preset: 60,000 examples, 3 epochs, cosine learning rate schedule, gradient accumulation 4) with full impossible-answer (`[CLS]`) handling.
-- **Summarizer Fine-Tuning (`train_summarizer.py`)**: Fine-tunes `t5-base` on 10,000 CNN/DailyMail (3.0.0) examples for 3 epochs with label smoothing (`0.1`), cosine scheduling, and validation ROUGE-L checkpoint selection.
-- **Automated Evaluation (`evaluate.py`)**: Computes Exact Match and F1 on SQuAD v2, Retrieval Recall@1 and Recall@3 across BM25, BGE-base, and Hybrid+Rerank configurations, end-to-end ablation gains, and ROUGE-1/2/L on CNN/DailyMail, saving outputs to `results.json` and `models/best.json`.
+### 5.1 Pretrained and Fine-Tuned Models Used
+Every stage of the pipeline relies on open-weight models loaded locally through the Hugging Face `transformers` and `sentence-transformers` ecosystems:
+
+| Component | Model Identifier (Hugging Face) | Architecture | Parameters | Context / Input Limit | Role in System |
+|---|---|---|---|---|---|
+| **Dense Passage Encoder** | `BAAI/bge-base-en-v1.5` | BERT-base bi-encoder | 110M | 512 tokens | Generates 768-dim L2-normalized embeddings for semantic search |
+| **Cross-Encoder Reranker** | `cross-encoder/ms-marco-MiniLM-L-12-v2` | MiniLM 12-layer cross-encoder | 33M | 512 tokens | Jointly scores `(query, passage)` pairs to rerank top-30 candidates |
+| **Extractive QA Reader (Default)** | `deepset/deberta-v3-base-squad2` | DeBERTa-v3-base | 184M | 384 tokens (stride 128) | Extracts answer spans and detects unanswerable questions |
+| **Extractive QA Reader (Optional)** | `deepset/deberta-v3-large-squad2` | DeBERTa-v3-large | 435M | 384 tokens (stride 128) | High-capacity reader option benchmarked in `evaluate.py` |
+| **QA Baseline / Candidate** | `deepset/roberta-base-squad2` | RoBERTa-base | 125M | 384 tokens | SQuAD v2 reader candidate; also used as fine-tuning base |
+| **v1 Baseline QA** | `distilbert-base-cased-distilled-squad` | DistilBERT-base | 65M | 384 tokens | Initial SQuAD 1.1 baseline for ablation comparison |
+| **Local RAG & Summary LLM** | `Qwen/Qwen2.5-0.5B-Instruct` (≤12 GB RAM) / `Qwen/Qwen2.5-1.5B-Instruct` (>12 GB RAM) | Qwen2.5 causal LM | 0.5B / 1.5B | 32K tokens (prompt capped at ~5,000–6,000 chars) | Generates structured Topic/Summary/Examples and grounded RAG answers |
+| **Fallback Summarizer** | `facebook/bart-large-cnn` | BART-large encoder-decoder | 406M | 1,024 tokens | Beam-search abstractive summarizer when local LLM is unavailable |
+| **Fine-Tuned QA Base** | `distilroberta-base` / `roberta-base` | DistilRoBERTa / RoBERTa | 82M / 125M | 384 tokens | Fine-tuned on SQuAD v2 in `train_qa.py` (`./models/qa`) |
+| **Fine-Tuned Summarizer Base** | `t5-base` | T5 encoder-decoder | 220M | 512 input / 150 target tokens | Fine-tuned on CNN/DailyMail in `train_summarizer.py` (`./models/summarizer`) |
+
+### 5.2 Datasets Used for Training and Evaluation
+All training and quantitative benchmarking use standard public NLP datasets:
+
+| Dataset | Hugging Face / Source ID | Split | Subset Size | Purpose |
+|---|---|---|---|---|
+| **SQuAD v2** | `rajpurkar/squad_v2` (and official SQuAD GitHub JSON) | Train | 20,000 (`quick`) / 60,000 (`full`) | Fine-tuning QA readers with ~33% unanswerable questions |
+| **SQuAD v2** | `rajpurkar/squad_v2` | Validation | 1,000 (reader eval) / 15+15 articles (end-to-end) | Measuring EM, F1, HasAns/NoAns accuracy, and Retrieval Recall@1/@3 |
+| **CNN/DailyMail (3.0.0)** | `abisee/cnn_dailymail` | Train | 10,000 | Fine-tuning `t5-base` summarizer |
+| **CNN/DailyMail (3.0.0)** | `abisee/cnn_dailymail` | Validation | 1,000 | Validation ROUGE-L checkpoint selection during training |
+| **CNN/DailyMail (3.0.0)** | `abisee/cnn_dailymail` | Test | 150 (default) / 50 (fast) | Evaluating ROUGE-1, ROUGE-2, and ROUGE-L |
+
+### 5.3 Fine-Tuning Hyperparameters
+
+| Hyperparameter | QA (`train_qa.py` — `quick`) | QA (`train_qa.py` — `full`) | Summarizer (`train_summarizer.py`) |
+|---|---|---|---|
+| **Base Model** | `distilroberta-base` | `roberta-base` | `t5-base` |
+| **Training Examples** | 20,000 | 60,000 | 10,000 |
+| **Epochs** | 2 | 3 | 3 |
+| **Per-Device Batch Size** | 16 | 16 | 8 |
+| **Gradient Accumulation** | 4 (effective batch 64) | 4 (effective batch 64) | 2 (effective batch 16) |
+| **Peak Learning Rate** | 5 × 10⁻⁵ | 3 × 10⁻⁵ | 2 × 10⁻⁴ |
+| **LR Scheduler** | Cosine | Cosine | Cosine |
+| **Warmup Ratio** | 0.06 | 0.06 | 0.06 |
+| **Weight Decay** | 0.01 | 0.01 | 0.01 |
+| **Label Smoothing** | — | — | 0.1 |
+| **Max Sequence Length** | 384 (doc stride 128) | 384 (doc stride 128) | 512 input / 150 target |
+| **Precision** | FP16 on CUDA, FP32 on CPU/MPS | FP16 on CUDA, FP32 on CPU/MPS | FP16 on CUDA, FP32 on CPU/MPS |
+| **Best Checkpoint Metric** | Validation Loss | Validation Loss | Validation ROUGE-L |
+
+### 5.4 Evaluation Methodology and Metrics (`evaluate.py`)
+`evaluate.py` benchmarks each component and runs a 6-step ablation study on held-out SQuAD v2 articles, persisting results to `results.json` and `models/best.json`:
+- **Question Answering**: Official SQuAD v2 **Exact Match (EM)** and **token F1**, broken down into answerable (`has_ans`) and unanswerable (`no_ans`) subsets (`metrics.py`).
+- **Retrieval**: **Recall@1** and **Recall@3** across `minilm (v1 original)`, `bm25`, `bge-base dense`, `hybrid`, and `hybrid+rerank`. (On the measured 20-document / 3,244-question BM25 baseline, BM25 alone achieved **80.5% Recall@1** and **91.6% Recall@3** before adding BGE-base dense vectors and 12-layer cross-encoder reranking.)
+- **End-to-End Ablation**: Measures whole-agent EM and F1 across 6 incremental upgrades, tuning the abstention threshold on a disjoint set of validation documents.
+- **Summarization**: **ROUGE-1**, **ROUGE-2**, and **ROUGE-L** comparing extractive baselines (`lead-3`, `textrank`) against `facebook/bart-large-cnn` and `./models/summarizer`.
 
 ---
 
