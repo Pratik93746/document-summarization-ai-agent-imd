@@ -20,7 +20,8 @@ import gradio as gr
 from agent import DocAgent
 from progress_ui import PROGRESS_CSS, progress_html
 from summarize import DEFAULT_LLM
-from ui import CSS, THEME, answer_markdown, doc_info_html, header_html, suggested_questions, summary_html
+from ui import (CSS, THEME, answer_markdown, doc_info_html, header_html, quiz_html,
+                search_results_html, suggested_questions, summary_html)
 
 HERE = os.path.dirname(os.path.abspath(__file__))
 agent = DocAgent()  # loads models once, shared by all sessions
@@ -62,6 +63,34 @@ def export_summary_md(doc) -> str | None:
     with open(path, "w", encoding="utf-8") as f:
         f.write(f"# {base} — Summary\n\n" + format_summary(doc["summary"]) + "\n")
     return path
+
+
+def export_chat_md(history: list[dict] | None, doc) -> str | None:
+    """Write the current Q&A conversation to a temporary Markdown file for download."""
+    if not history:
+        return None
+    import tempfile
+    base = os.path.splitext(os.path.basename(doc["path"]))[0] if doc else "document"
+    path = os.path.join(tempfile.gettempdir(), f"{base}_chat.md")
+    lines = [f"# {base} — Q&A Transcript", ""]
+    for msg in history:
+        role = "You" if msg.get("role") == "user" else "Doc Assistant"
+        lines += [f"### {role}", str(msg.get("content", "")), ""]
+    with open(path, "w", encoding="utf-8") as f:
+        f.write("\n".join(lines))
+    return path
+
+
+def on_search(query: str, doc) -> str:
+    if not doc:
+        return search_results_html("", [])
+    return search_results_html(query, agent.search(doc, query))
+
+
+def on_quiz(doc) -> str:
+    if not doc:
+        return quiz_html([])
+    return quiz_html(agent.generate_quiz(doc, n=5))
 
 
 # --------------------------------------------------------------- callbacks
@@ -217,7 +246,18 @@ with gr.Blocks(title="Doc Assistant", theme=THEME, css=CSS + PROGRESS_CSS) as de
                         ask_btn = gr.Button("Ask", variant="primary", scale=1, min_width=90)
                     with gr.Row(elem_classes="da-suggest"):
                         suggestions = [gr.Button(visible=False, size="sm", variant="secondary") for _ in range(3)]
-                    clear_btn = gr.Button("Clear conversation", size="sm", variant="secondary", elem_classes="da-clear")
+                    with gr.Row():
+                        export_chat_btn = gr.DownloadButton("Export chat (.md)", size="sm", variant="secondary")
+                        clear_btn = gr.Button("Clear conversation", size="sm", variant="secondary", elem_classes="da-clear")
+                with gr.Tab("Search document", id="search"):
+                    with gr.Row(elem_classes="da-ask-row", equal_height=True):
+                        search_in = gr.Textbox(placeholder="Search exact word or phrase (e.g. GloVe, loss function)…",
+                                               lines=1, show_label=False, container=False, scale=8)
+                        search_btn = gr.Button("Search", variant="primary", scale=1, min_width=90)
+                    search_view = gr.HTML(search_results_html("", []))
+                with gr.Tab("Study quiz", id="quiz"):
+                    quiz_btn = gr.Button("Generate 5 flashcards", variant="primary", size="sm")
+                    quiz_view = gr.HTML(quiz_html([]))
     gr.HTML(FOOTER)
 
     upload_outputs = [doc_state, doc_info, summary_view, chat, upload_bar, summary_bar, sum_btn, *suggestions]
@@ -229,11 +269,20 @@ with gr.Blocks(title="Doc Assistant", theme=THEME, css=CSS + PROGRESS_CSS) as de
         lambda d: gr.update(value=export_summary_md(d), visible=bool(d and d.get("summary"))),
         doc_state, export_btn,
     )
-    q_in.submit(on_ask, [q_in, chat, doc_state], [q_in, chat])
-    ask_btn.click(on_ask, [q_in, chat, doc_state], [q_in, chat])
+    q_in.submit(on_ask, [q_in, chat, doc_state], [q_in, chat]).then(
+        lambda h, d: export_chat_md(h, d), [chat, doc_state], export_chat_btn
+    )
+    ask_btn.click(on_ask, [q_in, chat, doc_state], [q_in, chat]).then(
+        lambda h, d: export_chat_md(h, d), [chat, doc_state], export_chat_btn
+    )
     for b in suggestions:
-        b.click(lambda q, h, d: on_ask(q, h, d)[1], [b, chat, doc_state], chat)
+        b.click(lambda q, h, d: on_ask(q, h, d)[1], [b, chat, doc_state], chat).then(
+            lambda h, d: export_chat_md(h, d), [chat, doc_state], export_chat_btn
+        )
     clear_btn.click(lambda: [], outputs=chat)
+    search_in.submit(on_search, [search_in, doc_state], search_view)
+    search_btn.click(on_search, [search_in, doc_state], search_view)
+    quiz_btn.click(on_quiz, doc_state, quiz_view)
 
 if __name__ == "__main__":
     agent.warm_up()  # load the models in the background while the page opens

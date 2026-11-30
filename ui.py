@@ -296,3 +296,41 @@ def suggested_questions(titles: list, n: int = 3) -> list[str]:
             seen.add(t)
             out.append(f"What does the document say about {t.rstrip('.:')}?")
     return out
+
+
+def search_results_html(query: str, hits: list[dict]) -> str:
+    """Render exact keyword matches with highlighted terms and slide/page badges."""
+    if not query or not query.strip():
+        return '<div class="da-empty"><strong>Search inside document</strong>Type any word or phrase above to find every occurrence across all pages or slides.</div>'
+    if not hits:
+        return f'<div class="da-empty"><strong>No matches found</strong>“{esc(query)}” does not appear in this document.</div>'
+    pat = re.compile(re.escape(query.strip()), re.I)
+    cards = []
+    for h in hits:
+        escaped = esc(h["snippet"])
+        highlighted = pat.sub(lambda m: f'<mark class="da-cite" style="margin-left:0">{m.group(0)}</mark>', escaped)
+        badge = f'{h["citation"]} · {h["count"]}×' if h.get("count", 1) > 1 else h["citation"]
+        cards.append(
+            f'<div class="da-topic-card">'
+            f'<div class="da-topic-head"><span class="da-sec-label">{esc(badge)}</span></div>'
+            f'<p style="margin:0">{highlighted}</p></div>'
+        )
+    return f'<div class="da-page"><p class="da-muted">{len(hits)} matching passage(s) found</p><div class="da-topics-grid">{"".join(cards)}</div></div>'
+
+
+def quiz_html(cards: list[dict]) -> str:
+    """Render interactive study flashcards using <details> to reveal answers."""
+    if not cards:
+        return '<div class="da-empty"><strong>Study quiz</strong>Upload a document and click <b>Generate quiz</b> to create flashcards from the key concepts.</div>'
+    items = []
+    for idx, c in enumerate(cards, 1):
+        cite = f' <mark class="da-cite">{esc(c["citation"])}</mark>' if c.get("citation") else ""
+        items.append(
+            f'<div class="da-topic-card">'
+            f'<div class="da-topic-head"><div class="da-topic-left">'
+            f'<span class="da-topic-num">Q{idx:02d}</span>'
+            f'<div class="da-topic-title">{esc(c["question"])}</div></div></div>'
+            f'<details style="margin-top:8px"><summary>Reveal answer</summary>'
+            f'<p style="margin:8px 0 0">{esc(c["answer"])}{cite}</p></details></div>'
+        )
+    return f'<div class="da-page"><div class="da-topics-grid">{"".join(items)}</div></div>'

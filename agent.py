@@ -313,6 +313,66 @@ class DocAgent:
             }
         return qa_res
 
+    def search(self, doc: dict, query: str, max_results: int = 20) -> list[dict]:
+        """Case-insensitive exact keyword/phrase search across all chunks."""
+        q = (query or "").strip()
+        if not q:
+            return []
+        pat = re.compile(re.escape(q), re.I)
+        hits: list[dict] = []
+        for ch in doc["chunks"]:
+            matches = list(pat.finditer(ch.text))
+            if not matches:
+                continue
+            m0 = matches[0]
+            start = max(0, m0.start() - 80)
+            end = min(len(ch.text), m0.end() + 140)
+            snippet = ("…" if start > 0 else "") + ch.text[start:end].strip() + ("…" if end < len(ch.text) else "")
+            hits.append({"citation": ch.citation, "snippet": snippet, "count": len(matches)})
+            if len(hits) >= max_results:
+                break
+        return hits
+
+    def generate_quiz(self, doc: dict, n: int = 5) -> list[dict]:
+        """Generate n study flashcards [{question, answer, citation}] from the document."""
+        from summarize import key_points
+        pts = key_points(doc["chunks"], max(n, 5))
+        summ = self.summarizer
+        llm = getattr(summ, "llm", None) if summ else None
+        if llm is not None and pts:
+            facts = "\n".join(f"- [{cite}] {sent}" for sent, cite in pts[:8])
+            prompt = (
+                f"Create {n} study quiz flashcards from ONLY the facts below.\n"
+                "Use this exact format for each:\n"
+                "Q: <question>\n"
+                "A: <concise answer> [Slide/Page]\n\n"
+                f"FACTS:\n{facts}"
+            )
+            try:
+                raw = llm.generate(prompt, max_new_tokens=360)
+                cards: list[dict] = []
+                cur_q = ""
+                for ln in raw.splitlines():
+                    s = ln.strip()
+                    if s.lower().startswith("q:"):
+                        cur_q = s[2:].strip()
+                    elif s.lower().startswith("a:") and cur_q:
+                        ans = s[2:].strip()
+                        m = re.search(r"\[((?:Slide|Page)\s+\d+)\]", ans, re.I)
+                        cite = m.group(1) if m else ""
+                        ans_clean = re.sub(r"\s*\[(?:Slide|Page)\s+\d+\]\s*", "", ans, flags=re.I).strip()
+                        cards.append({"question": cur_q, "answer": ans_clean or ans, "citation": cite})
+                        cur_q = ""
+                if cards:
+                    return cards[:n]
+            except Exception:
+                pass
+        # Deterministic fallback from key points
+        return [
+            {"question": f"What key point is stated in {cite}?", "answer": sent, "citation": cite}
+            for sent, cite in pts[:n]
+        ]
+
 
 if __name__ == "__main__":
     import sys

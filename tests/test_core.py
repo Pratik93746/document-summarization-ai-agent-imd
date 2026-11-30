@@ -477,3 +477,20 @@ def test_header_aware_table_extraction_and_followup_query(tmp_path):
     expanded = a._retrieval_query("Give an example of it", hist)
     assert "GloVe" in expanded
     assert "CONVERSATION HISTORY" in a._history_text(hist)
+
+
+def test_document_search_and_quiz_generation():
+    import agent as ag
+    from ui import quiz_html, search_results_html
+
+    a = ag.DocAgent()
+    a._summarizer = False
+    doc = {"chunks": [Chunk("GloVe learns word vectors from co-occurrence statistics. It scales well.", "Slide", 2, 0)]}
+    hits = a.search(doc, "glove")
+    assert len(hits) == 1 and hits[0]["citation"] == "Slide 2"
+    assert "Slide 2" in search_results_html("glove", hits)
+    assert "No matches found" in search_results_html("missing", [])
+
+    cards = a.generate_quiz(doc, n=1)
+    assert len(cards) == 1 and "GloVe" in cards[0]["answer"]
+    assert "Reveal answer" in quiz_html(cards)
