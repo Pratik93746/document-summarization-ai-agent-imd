@@ -436,3 +436,20 @@ def test_structured_section_parsing_and_table_noise_filter():
     html_out = summary_html({"overview": "Overview.", "topics": [{"label": "Slides 1-4", **parsed}], "done": True})
     assert "GloVe Word Vector Training" in html_out
     assert "Examples &amp; key details" in html_out
+
+
+def test_out_of_context_question_is_rejected():
+    import agent as ag
+    a = ag.DocAgent()
+    passages = [{"text": "GloVe learns word vectors from global co-occurrence counts.", "citation": "Slide 1"}]
+    assert not a._has_grounding("Who is the president of France?", passages, {"found": False})
+    assert a._has_grounding("What is GloVe?", passages, {"found": True})
+
+    # Stub LLM that hallucinates outside knowledge should be rejected by support check
+    class _StubLLM:
+        def generate(self, prompt, max_new_tokens=320):
+            return "Emmanuel Macron is the president of France and lives in Paris."
+    class _StubSumm:
+        llm = _StubLLM()
+    a._summarizer = _StubSumm()
+    assert a._ask_rag("Who is the president of France?", passages) is None

@@ -216,6 +216,21 @@ class DocAgent:
         "QUESTION: {question}"
     )
 
+    def _has_grounding(self, question: str, passages: list[dict], qa_res: dict) -> bool:
+        """True only if the question has real evidence in the retrieved passages."""
+        if qa_res.get("found"):
+            return True
+        from qa import _STOP_WORDS
+        q_terms = [
+            t for t in re.findall(r"[A-Za-z0-9]+", question.lower())
+            if len(t) >= 3 and t not in _STOP_WORDS
+        ]
+        if not q_terms:
+            return False
+        doc_text = " ".join(p["text"].lower() for p in passages)
+        hits = sum(1 for t in q_terms if re.search(rf"\b{re.escape(t)}\b", doc_text))
+        return hits >= max(1, (len(q_terms) + 1) // 2)
+
     def _ask_rag(self, question: str, passages: list[dict]) -> str | None:
         """Generate an organized ChatGPT/Gemini-style answer from retrieved passages using LocalLLM."""
         summ = self.summarizer
@@ -230,10 +245,14 @@ class DocAgent:
             return None
         if not reply or "NOT_IN_DOC" in reply:
             return None
-        from summarize import _clean_markdown_math
         # Clean stray LaTeX delimiters while keeping markdown bullets/headings
         reply = reply.replace(r"\(", "").replace(r"\)", "").replace(r"\[", "").replace(r"\]", "")
         reply = re.sub(r"\\text\{([^}]*)\}", r"\1", reply)
+        # Reject answers that come from LLM pretraining rather than the document
+        from summarize import _content, support
+        src_words = _content(" ".join(p["text"] for p in passages))
+        if support(reply, src_words) < 0.4:
+            return None
         return reply
 
     def ask(self, doc: dict, question: str, k: int = 4) -> dict:
@@ -247,6 +266,8 @@ class DocAgent:
         passages = [{"text": h["text"], "citation": doc["chunks"][h["index"]].citation,
                      "retrieval_score": h["score"]} for h in hits]
         qa_res = self.qa.answer(question, passages)
+        if not self._has_grounding(question, passages, qa_res):
+            return qa_res
         rag_text = self._ask_rag(question, passages)
         if rag_text:
             top_cite = qa_res.get("citation") or (passages[0]["citation"] if passages else "")
