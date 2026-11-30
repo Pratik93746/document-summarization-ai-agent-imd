@@ -63,12 +63,33 @@ def textrank_summary(text: str, n_sentences: int = 5) -> list[str]:
     return [sents[i] for i in top]
 
 
+def _is_table_or_noise(s: str) -> bool:
+    """True for raw table rows ('a | b | c | d') or bare equation fragments."""
+    if s.count("|") >= 2:
+        return True
+    if re.search(r"_{2,}|—{3,}|-{4,}", s):
+        return True
+    alpha = sum(c.isalpha() for c in s)
+    return alpha < max(8, len(s) * 0.35)
+
+
+def _clean_markdown_math(text: str) -> str:
+    """Strip stray markdown bolding and LaTeX delimiters so plain HTML reads cleanly."""
+    text = re.sub(r"\*{1,2}([^*]+)\*{1,2}", r"\1", text)
+    text = text.replace("**", "")
+    # Unwrap \( ... \) and \[ ... \] and \text{...}
+    text = re.sub(r"\\text\{([^}]*)\}", r"\1", text)
+    text = text.replace(r"\(", "").replace(r"\)", "").replace(r"\[", "").replace(r"\]", "")
+    text = text.replace(r"\cdot", "·").replace(r"\times", "×").replace(r"\sum", "Σ")
+    return re.sub(r"\s+", " ", text).strip()
+
+
 def key_points(chunks, n: int = 7) -> list[tuple[str, str]]:
-    """[(sentence, "Page 3"), ...] in document order, near-duplicates removed."""
+    """[(sentence, "Page 3"), ...] in document order, near-duplicates and table noise removed."""
     sents, cites = [], []
     for c in chunks:
         for s in split_sentences(c.text):
-            if 6 <= len(s.split()) <= 60 and s not in sents:
+            if 6 <= len(s.split()) <= 60 and not _is_table_or_noise(s) and s not in sents:
                 sents.append(s)
                 cites.append(c.citation)
     if not sents:
@@ -169,12 +190,12 @@ def is_supported(claim: str, source_words: set[str], source_pairs: set, min_supp
     return missing <= (1 if len(pairs) >= 8 else 0)
 
 
-def clean_bullets(bullets: list[str], source: str, max_n: int = 5, min_support: float = 0.8,
+def clean_bullets(bullets: list[str], source: str, max_n: int = 5, min_support: float = 0.55,
                   min_words: int = 4, fallback_n: int = 3) -> list[str]:
-    """Keep only bullets the source text supports; drop fragments and repeats.
+    """Keep only bullets the source text supports; drop fragments, table noise, and repeats.
 
-    If fewer than three survive, fill up with the section's own key sentences
-    (TextRank), so a section never shows something the slides do not say.
+    If fewer than fallback_n survive, fill up with the section's own key sentences
+    (TextRank), skipping raw table rows.
     """
     src, src_pairs = _content(source), _pairs(source)
     kept: list[str] = []
@@ -184,16 +205,16 @@ def clean_bullets(bullets: list[str], source: str, max_n: int = 5, min_support: 
         return any(len(w & _content(k)) / max(1, len(w | _content(k))) >= 0.6 for k in kept)
 
     for b in bullets:
-        b = b.strip().strip("*").strip().rstrip(" -:")
-        if (len(b.split()) < min_words or is_title_like(b) or not is_supported(b, src, src_pairs, min_support)
-                or is_repeat(b)):
+        b = _clean_markdown_math(b).rstrip(" -:")
+        if (len(b.split()) < min_words or is_title_like(b) or _is_table_or_noise(b)
+                or support(b, src) < min_support or is_repeat(b)):
             continue
         kept.append(b)
         if len(kept) == max_n:
             break
     if len(kept) < fallback_n:
-        candidates = [x for x in textrank_summary(source, fallback_n + 4)
-                      if len(x.split()) >= 6 and not is_title_like(x)]
+        candidates = [x for x in textrank_summary(source, fallback_n + 6)
+                      if len(x.split()) >= 6 and not is_title_like(x) and not _is_table_or_noise(x)]
         for sent in candidates:            # the section's own key sentences, never invented
             if len(kept) >= fallback_n:
                 break
@@ -240,7 +261,7 @@ DEFAULT_LLM = choose_llm()
 
 # ------------------------------------------------------------ summary cache
 CACHE_DIR = os.path.join(os.path.expanduser("~"), ".cache", "doc-assistant", "summaries")
-SUMMARY_VERSION = 3   # bump when the way summaries are made changes, so old cached ones are ignored
+SUMMARY_VERSION = 4   # bump when the way summaries are made changes, so old cached ones are ignored
 
 
 def _cache_path(file_hash: str, model: str) -> str:
@@ -266,15 +287,67 @@ def cache_put(file_hash: str, model: str, summary: dict) -> None:
             json.dump(summary, f)
     except OSError:
         pass
-SYSTEM = ("You summarise documents accurately. Use only facts stated in the text you are given. "
-          "Keep numbers, dates, names and units exactly as written. Never add outside knowledge.")
-SECTION_PROMPT = ("Below is the text of {label} of a {kind}. Write 2 to 5 bullet points starting with '- ' "
-                  "that state its main facts. Each bullet is one complete sentence that reuses the wording of "
-                  "the text. Do not add facts, examples or opinions that are not in the text.\n\n"
+SYSTEM = ("You are a clear, organized study and document assistant like ChatGPT or Gemini. "
+          "Use ONLY facts stated in the provided text. Never invent models, terms, or numbers not in the text. "
+          "Write in plain, readable English without LaTeX markup (no \\( or \\) or \\text).")
+SECTION_PROMPT = ("Organize {label} of this {kind} clearly for a reader.\n"
+                  "Use this exact format:\n"
+                  "Topic: <3 to 7 word title of what these slides/pages cover>\n"
+                  "Summary:\n"
+                  "- <2 to 4 clear, complete-sentence bullet points explaining the main concept>\n"
+                  "Examples:\n"
+                  "- <1 to 2 concrete examples, formulas, or numbers from the text, or 'None' if none>\n\n"
                   "TEXT:\n{text}")
-OVERVIEW_PROMPT = ("Below are section summaries of a {kind} with {n} {unit}s. Write an overview of the whole "
-                   "document in 4 to 6 sentences: its purpose, main topics and key findings or numbers. "
-                   "Plain prose, no bullet points.\n\nSECTION SUMMARIES:\n{parts}")
+OVERVIEW_PROMPT = ("Below are topic summaries of a {kind} with {n} {unit}s. Write a clear 3 to 5 sentence "
+                   "overview explaining what this document is about, its main topic, and key takeaways. "
+                   "Use plain prose only, no bullet points, no LaTeX.\n\nSECTION SUMMARIES:\n{parts}")
+
+
+def parse_structured_section(raw: str, source: str, fallback_topic: str) -> dict:
+    """Parse 'Topic: ... / Summary: ... / Examples: ...' from LLM output."""
+    topic = ""
+    summary_lines: list[str] = []
+    example_lines: list[str] = []
+    mode = "summary"
+
+    for ln in raw.splitlines():
+        s = ln.strip()
+        if not s:
+            continue
+        low = s.lower()
+        if low.startswith("topic:"):
+            topic = _clean_markdown_math(s.split(":", 1)[1]).strip(" -:")
+            continue
+        if low.startswith("summary:"):
+            mode = "summary"
+            rest = s.split(":", 1)[1].strip()
+            if rest:
+                summary_lines.append(rest)
+            continue
+        if low.startswith("example"):
+            mode = "examples"
+            rest = s.split(":", 1)[1].strip() if ":" in s else ""
+            if rest and rest.lower() not in ("none", "n/a", "none."):
+                example_lines.append(rest)
+            continue
+        m = _BULLET.match(s)
+        item = m.group(1).strip() if m else s
+        if mode == "examples":
+            if item.lower() not in ("none", "n/a", "none."):
+                example_lines.append(item)
+        else:
+            summary_lines.append(item)
+
+    cleaned_summary = clean_bullets(summary_lines, source, max_n=4, min_support=0.5, fallback_n=2)
+    cleaned_examples = [
+        _clean_markdown_math(e) for e in example_lines
+        if len(e.split()) >= 3 and support(e, _content(source)) >= 0.4
+    ][:2]
+    return {
+        "topic": topic or fallback_topic,
+        "summary": cleaned_summary,
+        "examples": cleaned_examples,
+    }
 
 
 class LocalLLM:
@@ -373,6 +446,38 @@ class Summarizer:
             outs = [self._section(lab, text, kind) for lab, text, kind in items]
         return [clean_bullets(b, text) for b, (_, text, _) in zip(outs, items)]
 
+    def _structured_sections(self, items: list[tuple[str, str, str]],
+                             title_map: dict[int, str] | None = None,
+                             ranges: list[tuple[int, int]] | None = None) -> list[dict]:
+        """Return [{"label", "topic", "summary", "examples"}] for each section."""
+        if self.engine == "llm":
+            prompts = [SECTION_PROMPT.format(label=lab, kind=kind, text=" ".join(text.split()[:900]))
+                       for lab, text, kind in items]
+            raws = self.llm.generate_batch(prompts)
+            out = []
+            for idx, (raw, (lab, text, _)) in enumerate(zip(raws, items)):
+                fallback_topic = lab
+                if title_map and ranges and idx < len(ranges):
+                    s0, s1 = ranges[idx]
+                    titles_in_sec = [title_map[n] for n in range(s0, s1 + 1) if n in title_map]
+                    if titles_in_sec:
+                        fallback_topic = titles_in_sec[0]
+                parsed = parse_structured_section(raw, text, fallback_topic)
+                out.append({"label": lab, **parsed})
+            return out
+
+        outs = self._sections(items)
+        out = []
+        for idx, (bullets, (lab, _, _)) in enumerate(zip(outs, items)):
+            topic = lab
+            if title_map and ranges and idx < len(ranges):
+                s0, s1 = ranges[idx]
+                titles_in_sec = [title_map[n] for n in range(s0, s1 + 1) if n in title_map]
+                if titles_in_sec:
+                    topic = titles_in_sec[0]
+            out.append({"label": lab, "topic": topic, "summary": bullets, "examples": []})
+        return out
+
     def _overview(self, parts: list[str], n: int, unit: str) -> str:
         kind = "slide presentation" if unit == "Slide" else "document"
         if self.engine == "llm":
@@ -381,21 +486,22 @@ class Summarizer:
         else:
             text = self.summarize_text(" ".join(parts), max_len=220, min_len=60)
         lines = [re.sub(r"^\s*(?:[-*•]|\d+[.)])\s*|\*\*", "", ln).strip() for ln in text.splitlines()]
-        return trim_to_sentence(" ".join(ln for ln in lines if ln))
+        return trim_to_sentence(_clean_markdown_math(" ".join(ln for ln in lines if ln)))
 
     # ---- the whole document, streamed section by section
     def iter_summary(self, chunks, titles=None):
         """Yields the summary as it grows; the last item is complete ("done": True)."""
         if not chunks:
-            yield {"overview": "No text could be read from this document.", "sections": [],
+            yield {"overview": "No text could be read from this document.", "sections": [], "topics": [],
                    "key_points": [], "outline": [], "done": True,
                    "progress": {"done": 1, "total": 1, "covered": 0, "units": 0, "unit": "Page", "next": None}}
             return
         unit = chunks[0].label
         n_units = max(c.number for c in chunks)
         sections = group_sections(chunks)
+        title_map = dict(titles or [])
         total = len(sections) + 1                       # every section, then the overview
-        result = {"overview": "", "sections": [], "outline": list(titles or []), "done": False,
+        result = {"overview": "", "sections": [], "topics": [], "outline": list(titles or []), "done": False,
                   "key_points": key_points(chunks, n_key_points(n_units)), "engine": self.model_name,
                   "progress": {"done": 0, "total": total, "covered": 0, "units": n_units, "unit": unit,
                                "next": "overview"}}
@@ -409,10 +515,19 @@ class Summarizer:
         for i in range(0, len(sections), step):
             group = sections[i:i + step]
             t0 = time.time()
-            outs = self._sections([(sec["label"], sec["text"], kind) for sec in group])
+            items = [(sec["label"], sec["text"], kind) for sec in group]
+            if self.engine == "stub":
+                outs = self._sections(items)
+                structured = [{"label": sec["label"], "topic": sec["label"], "summary": b or ["(no text)"], "examples": []}
+                              for sec, b in zip(group, outs)]
+            else:
+                structured = self._structured_sections(
+                    items, title_map=title_map, ranges=[(sec["start"], sec["end"]) for sec in group]
+                )
             print(f"[timing] summarised {group[0]['label']}…{group[-1]['end']} in {time.time() - t0:.1f}s", flush=True)
             k = i + len(group)
-            result["sections"] = result["sections"] + [(sec["label"], b or ["(no text)"]) for sec, b in zip(group, outs)]
+            result["topics"] = result["topics"] + structured
+            result["sections"] = result["sections"] + [(t["label"], t["summary"] or ["(no text)"]) for t in structured]
             if k < len(sections):
                 nxt = sections[min(k + step, len(sections)) - 1]
                 nxt_label = (sections[k]["label"] if nxt is sections[k]
@@ -421,7 +536,7 @@ class Summarizer:
                 nxt_label = "overview"
             result["progress"] = {**result["progress"], "done": k, "covered": group[-1]["end"], "next": nxt_label}
             yield dict(result)
-        parts = [f"{lab}: " + " ".join(b) for lab, b in result["sections"]]
+        parts = [f"{t['topic']} ({t['label']}): " + " ".join(t["summary"]) for t in result["topics"]]
         result["overview"] = self._overview(parts, n_units, unit)
         result["done"] = True
         result["progress"] = {**result["progress"], "done": total, "next": None}

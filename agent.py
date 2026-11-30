@@ -203,7 +203,40 @@ class DocAgent:
         return "running" if job and job["thread"].is_alive() else "idle"
 
     # ------------------------------------------------------------ questions
-    def ask(self, doc: dict, question: str, k: int = 3) -> dict:
+    _RAG_PROMPT = (
+        "Answer the user's question using ONLY the document excerpts below.\n"
+        "Organize your answer clearly like ChatGPT/Gemini:\n"
+        "- Start with a clear, direct 1-2 sentence answer.\n"
+        "- Follow with organized bullet points explaining the concept or details.\n"
+        "- Include any concrete examples, numbers, or formulas from the excerpts if relevant.\n"
+        "- Cite the slide/page in brackets like [Slide 4] or [Page 2].\n"
+        "- Write in plain text/markdown (no raw LaTeX like \\( or \\)).\n"
+        "- If the excerpts do not contain the answer, reply with exactly: NOT_IN_DOC\n\n"
+        "EXCERPTS:\n{context}\n\n"
+        "QUESTION: {question}"
+    )
+
+    def _ask_rag(self, question: str, passages: list[dict]) -> str | None:
+        """Generate an organized ChatGPT/Gemini-style answer from retrieved passages using LocalLLM."""
+        summ = self.summarizer
+        llm = getattr(summ, "llm", None) if summ else None
+        if llm is None:
+            return None
+        context = "\n\n".join(f"[{p['citation']}] {p['text']}" for p in passages)[:5000]
+        prompt = self._RAG_PROMPT.format(context=context, question=question)
+        try:
+            reply = llm.generate(prompt, max_new_tokens=320).strip()
+        except Exception:
+            return None
+        if not reply or "NOT_IN_DOC" in reply:
+            return None
+        from summarize import _clean_markdown_math
+        # Clean stray LaTeX delimiters while keeping markdown bullets/headings
+        reply = reply.replace(r"\(", "").replace(r"\)", "").replace(r"\[", "").replace(r"\]", "")
+        reply = re.sub(r"\\text\{([^}]*)\}", r"\1", reply)
+        return reply
+
+    def ask(self, doc: dict, question: str, k: int = 4) -> dict:
         if SUMMARY_INTENT.search(question):
             return {"summary": self.summarize(doc), "found": True}
         r = doc["retriever"]
@@ -213,7 +246,22 @@ class DocAgent:
         hits = r.retrieve(question, k=k)
         passages = [{"text": h["text"], "citation": doc["chunks"][h["index"]].citation,
                      "retrieval_score": h["score"]} for h in hits]
-        return self.qa.answer(question, passages)
+        qa_res = self.qa.answer(question, passages)
+        rag_text = self._ask_rag(question, passages)
+        if rag_text:
+            top_cite = qa_res.get("citation") or (passages[0]["citation"] if passages else "")
+            top_ev = qa_res.get("evidence") or (passages[0]["text"][:280] if passages else "")
+            score = max(qa_res.get("score", 0.0), 0.75)
+            return {
+                "answer": rag_text,
+                "evidence": top_ev,
+                "citation": top_cite,
+                "score": score,
+                "found": True,
+                "is_rag": True,
+                "sources": passages,
+            }
+        return qa_res
 
 
 if __name__ == "__main__":

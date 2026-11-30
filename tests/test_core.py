@@ -409,3 +409,30 @@ def test_case_insensitive_query_alignment_and_fallback():
     hit = keyword_fallback("glove", chunks)
     assert hit is not None and "GloVe" in hit["answer"] and hit["citation"] == "Slide 4"
     assert keyword_fallback("quantum teleportation", chunks) is None
+
+
+def test_structured_section_parsing_and_table_noise_filter():
+    from summarize import parse_structured_section, _is_table_or_noise
+    from ui import summary_html
+
+    assert _is_table_or_noise("P(x | ice) | 1.9e-4 | 6.6e-5 | 3.0e-3")
+    assert not _is_table_or_noise("GloVe learns word vectors from co-occurrence statistics.")
+
+    raw = (
+        "Topic: GloVe Word Vector Training\n"
+        "Summary:\n"
+        "- GloVe learns word vectors from global co-occurrence counts.\n"
+        "- It uses a weighted least-squares objective.\n"
+        "Examples:\n"
+        "- Ice and steam co-occurrence probabilities illustrate word ratios.\n"
+    )
+    src = ("GloVe learns word vectors from global co-occurrence counts using a weighted least-squares "
+           "objective. Ice and steam co-occurrence probabilities illustrate word ratios.")
+    parsed = parse_structured_section(raw, src, "Slides 1-4")
+    assert parsed["topic"] == "GloVe Word Vector Training"
+    assert len(parsed["summary"]) >= 2
+    assert len(parsed["examples"]) == 1
+
+    html_out = summary_html({"overview": "Overview.", "topics": [{"label": "Slides 1-4", **parsed}], "done": True})
+    assert "GloVe Word Vector Training" in html_out
+    assert "Examples &amp; key details" in html_out

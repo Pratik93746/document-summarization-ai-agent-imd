@@ -72,10 +72,15 @@ footer { display:none !important; }
 .da-page h2:first-child { margin-top:8px; }
 .da-page p { margin:0 0 6px; }
 .da-muted { color:var(--da-slate); font-style:italic; }
-.da-sec { display:grid; grid-template-columns:7.5rem 1fr; gap:4px 16px; padding:8px 0;
+.da-sec { display:grid; grid-template-columns:7.5rem 1fr; gap:4px 16px; padding:12px 0;
           border-bottom:1px dashed var(--da-line); }
 .da-sec:last-of-type { border-bottom:none; }
 .da-sec-label { font-family:var(--da-sans); font-size:0.8rem; font-weight:600; color:var(--da-slate); padding-top:4px; }
+.da-topic-title { font-family:var(--da-sans); font-size:0.98rem; font-weight:700; color:var(--da-ink); margin:0 0 6px; }
+.da-examples { margin-top:8px; padding:8px 12px; border-left:3px solid var(--da-blue); background:rgba(37,82,184,0.05);
+               border-radius:0 6px 6px 0; font-size:0.93rem; }
+.da-examples-label { font-family:var(--da-sans); font-size:0.75rem; font-weight:700; text-transform:uppercase;
+                     letter-spacing:0.04em; color:var(--da-blue); margin-bottom:4px; }
 .da-page ul.da-points, .da-sec ul { margin:0; padding-left:1.1rem; list-style:disc outside; }
 .da-page ul.da-points li, .da-sec ul li { list-style-type:disc; margin:2px 0 4px; padding-left:2px; }
 .da-page li::marker { color:var(--da-slate); }
@@ -179,7 +184,19 @@ def summary_html(summary: dict | None) -> str:
         out.append('<p class="da-muted">The overview is written once every section is summarised.</p>')
     else:
         out.append('<p class="da-muted">Reading the first slides…</p>')
-    if summary.get("sections"):
+    if summary.get("topics"):
+        out.append("<h2>Topics &amp; breakdown</h2>")
+        for t in summary["topics"]:
+            items = "".join(f"<li>{esc(b)}</li>" for b in t.get("summary", []))
+            ex_html = ""
+            if t.get("examples"):
+                ex_items = "".join(f"<li>{esc(e)}</li>" for e in t["examples"])
+                ex_html = f'<div class="da-examples"><div class="da-examples-label">Examples &amp; key details</div><ul>{ex_items}</ul></div>'
+            out.append(
+                f'<div class="da-sec"><div class="da-sec-label">{esc(t["label"])}</div>'
+                f'<div><div class="da-topic-title">{esc(t["topic"])}</div><ul>{items}</ul>{ex_html}</div></div>'
+            )
+    elif summary.get("sections"):
         out.append("<h2>Section by section</h2>")
         for label, bullets in summary["sections"]:
             items = "".join(f"<li>{esc(b)}</li>" for b in bullets)
@@ -203,6 +220,9 @@ def answer_markdown(res: dict) -> str:
     if not res.get("found"):
         return ("_Not in this document._ Try different words, or ask about something a slide names "
                 "(a term, a date, a number).")
+    if res.get("is_rag"):
+        return (f"{res['answer']}\n\n> {res['evidence']}\n\n"
+                f"<mark>{esc(res['citation'])}</mark> &nbsp;{res['score']:.0%} confidence")
     return (f"**{res['answer']}**\n\n> {res['evidence']}\n\n"
             f"<mark>{esc(res['citation'])}</mark> &nbsp;{res['score']:.0%} confidence")
 
