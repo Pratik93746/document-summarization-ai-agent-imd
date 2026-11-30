@@ -212,9 +212,33 @@ class DocAgent:
         "- Cite the slide/page in brackets like [Slide 4] or [Page 2].\n"
         "- Write in plain text/markdown (no raw LaTeX like \\( or \\)).\n"
         "- If the excerpts do not contain the answer, reply with exactly: NOT_IN_DOC\n\n"
+        "{history_block}"
         "EXCERPTS:\n{context}\n\n"
         "QUESTION: {question}"
     )
+
+    _FOLLOWUP_RE = re.compile(r"\b(it|this|that|they|them|those|these|more|example|above|same)\b", re.I)
+
+    @staticmethod
+    def _history_text(history: list[dict] | None, max_turns: int = 2) -> str:
+        if not history:
+            return ""
+        recent = history[-(max_turns * 2):]
+        lines = []
+        for msg in recent:
+            role = "User" if msg.get("role") == "user" else "Assistant"
+            content = str(msg.get("content", "")).strip()
+            if content:
+                lines.append(f"{role}: {content[:300]}")
+        return ("CONVERSATION HISTORY:\n" + "\n".join(lines) + "\n\n") if lines else ""
+
+    def _retrieval_query(self, question: str, history: list[dict] | None) -> str:
+        """Expand short follow-up questions using the previous user question for retrieval."""
+        if history and len(question.split()) <= 8 and self._FOLLOWUP_RE.search(question):
+            prev_users = [m["content"] for m in history if m.get("role") == "user" and m.get("content")]
+            if prev_users:
+                return f"{prev_users[-1]} {question}"
+        return question
 
     def _has_grounding(self, question: str, passages: list[dict], qa_res: dict) -> bool:
         """True only if the question has real evidence in the retrieved passages."""
@@ -231,14 +255,18 @@ class DocAgent:
         hits = sum(1 for t in q_terms if re.search(rf"\b{re.escape(t)}\b", doc_text))
         return hits >= max(1, (len(q_terms) + 1) // 2)
 
-    def _ask_rag(self, question: str, passages: list[dict]) -> str | None:
+    def _ask_rag(self, question: str, passages: list[dict], history: list[dict] | None = None) -> str | None:
         """Generate an organized ChatGPT/Gemini-style answer from retrieved passages using LocalLLM."""
         summ = self.summarizer
         llm = getattr(summ, "llm", None) if summ else None
         if llm is None:
             return None
         context = "\n\n".join(f"[{p['citation']}] {p['text']}" for p in passages)[:5000]
-        prompt = self._RAG_PROMPT.format(context=context, question=question)
+        prompt = self._RAG_PROMPT.format(
+            history_block=self._history_text(history),
+            context=context,
+            question=question,
+        )
         try:
             reply = llm.generate(prompt, max_new_tokens=320).strip()
         except Exception:
@@ -255,20 +283,21 @@ class DocAgent:
             return None
         return reply
 
-    def ask(self, doc: dict, question: str, k: int = 4) -> dict:
+    def ask(self, doc: dict, question: str, k: int = 4, history: list[dict] | None = None) -> dict:
         if SUMMARY_INTENT.search(question):
             return {"summary": self.summarize(doc), "found": True}
         r = doc["retriever"]
         if r._reranker is None and self._shared.use_rerank:   # loaded on the first question only
             r._reranker = self._shared.reranker
             r.use_rerank = r._reranker is not None
-        hits = r.retrieve(question, k=k)
+        search_q = self._retrieval_query(question, history)
+        hits = r.retrieve(search_q, k=k)
         passages = [{"text": h["text"], "citation": doc["chunks"][h["index"]].citation,
                      "retrieval_score": h["score"]} for h in hits]
-        qa_res = self.qa.answer(question, passages)
-        if not self._has_grounding(question, passages, qa_res):
+        qa_res = self.qa.answer(search_q, passages)
+        if not self._has_grounding(search_q, passages, qa_res):
             return qa_res
-        rag_text = self._ask_rag(question, passages)
+        rag_text = self._ask_rag(question, passages, history=history)
         if rag_text:
             top_cite = qa_res.get("citation") or (passages[0]["citation"] if passages else "")
             top_ev = qa_res.get("evidence") or (passages[0]["text"][:280] if passages else "")

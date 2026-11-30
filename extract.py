@@ -70,10 +70,19 @@ def _shape_texts(shape) -> list[str]:
             if t:
                 out.append(t)
     if getattr(shape, "has_table", False) and shape.has_table:
-        for row in shape.table.rows:
-            cells = [c.text.strip() for c in row.cells if c.text.strip()]
-            if cells:
-                out.append(" | ".join(cells))
+        rows = [[c.text.strip() for c in row.cells] for row in shape.table.rows]
+        rows = [r for r in rows if any(r)]
+        if len(rows) >= 2 and all(rows[0]):
+            headers = rows[0]
+            for r in rows[1:]:
+                pairs = [f"{h}: {v}" for h, v in zip(headers, r) if v]
+                if pairs:
+                    out.append(", ".join(pairs))
+        else:
+            for r in rows:
+                cells = [c for c in r if c]
+                if cells:
+                    out.append(" | ".join(cells))
     return out
 
 

@@ -33,7 +33,15 @@ def format_summary(summary: dict) -> str:
         md += ["### Overview", summary["overview"], ""]
     elif not summary.get("done", True):
         md += ["_Writing the summary, a few sections at a time…_", ""]
-    if summary.get("sections"):
+    if summary.get("topics"):
+        md += ["### Topics & breakdown"]
+        for t in summary["topics"]:
+            md += [f"#### {t['topic']} ({t['label']})"]
+            md += [f"- {b}" for b in t.get("summary", [])]
+            if t.get("examples"):
+                md += ["", "**Examples & key details:**"] + [f"- {e}" for e in t["examples"]]
+            md += [""]
+    elif summary.get("sections"):
         md += ["### Section by section"]
         for label, bullets in summary["sections"]:
             md += [f"**{label}**"] + [f"- {b}" for b in bullets] + [""]
@@ -42,6 +50,18 @@ def format_summary(summary: dict) -> str:
     if summary.get("outline"):
         md += ["### Slide outline"] + [f"{n}. {t}" for n, t in summary["outline"]]
     return "\n".join(md) or "_No text found in this document._"
+
+
+def export_summary_md(doc) -> str | None:
+    """Write the current document's summary to a temporary Markdown file for download."""
+    if not doc or not doc.get("summary"):
+        return None
+    import tempfile
+    base = os.path.splitext(os.path.basename(doc["path"]))[0]
+    path = os.path.join(tempfile.gettempdir(), f"{base}_summary.md")
+    with open(path, "w", encoding="utf-8") as f:
+        f.write(f"# {base} — Summary\n\n" + format_summary(doc["summary"]) + "\n")
+    return path
 
 
 # --------------------------------------------------------------- callbacks
@@ -150,6 +170,7 @@ def on_ask(message, history, doc):
     message = (message or "").strip()
     if not message:
         return "", history
+    prior_history = list(history)
     history.append({"role": "user", "content": message})
     if not doc:
         history.append({"role": "assistant", "content": "Upload a PDF or PowerPoint on the left first, then ask again."})
@@ -157,7 +178,7 @@ def on_ask(message, history, doc):
     questions = [q.strip() for q in re.split(r"\n+", message) if q.strip()]
     parts = []
     for q in questions:
-        res = agent.ask(doc, q)
+        res = agent.ask(doc, q, history=prior_history)
         body = format_summary(res["summary"]) if res.get("summary") else answer_markdown(res)
         parts.append(f"**Q: {q}**\n\n{body}" if len(questions) > 1 else body)
     history.append({"role": "assistant", "content": "\n\n---\n\n".join(parts)})
@@ -179,17 +200,19 @@ with gr.Blocks(title="Doc Assistant", theme=THEME, css=CSS + PROGRESS_CSS) as de
             upload_bar = gr.HTML()
             doc_info = gr.HTML(doc_info_html())
             sum_btn = gr.Button("Summarize document", variant="primary")
+            export_btn = gr.DownloadButton("Export summary (.md)", variant="secondary", size="sm", visible=False)
             summary_bar = gr.HTML()
         with gr.Column(scale=8, elem_classes="da-pane"):
             with gr.Tabs() as tabs:
                 with gr.Tab("Summary", id="summary"):
                     summary_view = gr.HTML(summary_html(None))
                 with gr.Tab("Ask questions", id="ask"):
-                    chat = gr.Chatbot(type="messages", height=430, show_label=False, elem_classes="da-chat",
+                    chat = gr.Chatbot(type="messages", height=450, show_label=False, allow_tags=False,
+                                      elem_classes="da-chat",
                                       placeholder="Answers come only from your document and name the slide or "
                                                   "page they came from.")
                     with gr.Row(elem_classes="da-ask-row", equal_height=True):
-                        q_in = gr.Textbox(placeholder="Ask about the document. Several questions? One per line.",
+                        q_in = gr.Textbox(placeholder="Ask about the document or follow up. Multiple questions? One per line.",
                                           lines=1, max_lines=6, show_label=False, container=False, scale=8)
                         ask_btn = gr.Button("Ask", variant="primary", scale=1, min_width=90)
                     with gr.Row(elem_classes="da-suggest"):
@@ -202,7 +225,10 @@ with gr.Blocks(title="Doc Assistant", theme=THEME, css=CSS + PROGRESS_CSS) as de
     file_in.upload(on_upload, [file_in, doc_state], upload_outputs, show_progress="hidden")
     file_in.clear(lambda: (None, doc_info_html(), summary_html(None), [], "", "", gr.update(interactive=True),
                            *_suggestion_updates([])), outputs=upload_outputs)
-    sum_btn.click(on_summarize, doc_state, [summary_view, summary_bar, sum_btn, tabs], show_progress="hidden")
+    sum_btn.click(on_summarize, doc_state, [summary_view, summary_bar, sum_btn, tabs], show_progress="hidden").then(
+        lambda d: gr.update(value=export_summary_md(d), visible=bool(d and d.get("summary"))),
+        doc_state, export_btn,
+    )
     q_in.submit(on_ask, [q_in, chat, doc_state], [q_in, chat])
     ask_btn.click(on_ask, [q_in, chat, doc_state], [q_in, chat])
     for b in suggestions:

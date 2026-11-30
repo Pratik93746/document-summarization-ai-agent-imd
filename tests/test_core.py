@@ -305,14 +305,15 @@ def test_agent_prepares_summary_in_background(tmp_path, monkeypatch):
     s._section = lambda label, text, kind="document": ["b"]
     s._overview = lambda parts, n, unit: "o"
     a._summarizer = s
-    d = a.load(_pptx(tmp_path, 6))
+    pptx_path = _pptx(tmp_path, 6)
+    d = a.load(pptx_path)
     a.start_summary(d)
     for _ in range(100):
         if d["summary"] is not None:
             break
         time.sleep(0.02)
     assert d["summary"]["done"] and d["summary"]["overview"] == "o"
-    d2 = a.load(_pptx(tmp_path, 6))                     # same file again → cached, instant
+    d2 = a.load(pptx_path)                               # same file again → cached, instant
     assert next(a.summarize_iter(d2))["done"]
 
 
@@ -453,3 +454,26 @@ def test_out_of_context_question_is_rejected():
         llm = _StubLLM()
     a._summarizer = _StubSumm()
     assert a._ask_rag("Who is the president of France?", passages) is None
+
+
+def test_header_aware_table_extraction_and_followup_query(tmp_path):
+    from pptx import Presentation
+    from pptx.util import Inches
+    import agent as ag
+
+    prs = Presentation()
+    s = prs.slides.add_slide(prs.slide_layouts[1])
+    s.shapes.title.text = "Model Comparison"
+    tbl = s.shapes.add_table(2, 2, Inches(1), Inches(3), Inches(4), Inches(1)).table
+    tbl.cell(0, 0).text, tbl.cell(0, 1).text = "Model", "Score"
+    tbl.cell(1, 0).text, tbl.cell(1, 1).text = "GloVe", "91%"
+    p = tmp_path / "tbl.pptx"
+    prs.save(p)
+    full, _ = extract_and_chunk(str(p))
+    assert "Model: GloVe, Score: 91%" in full
+
+    a = ag.DocAgent()
+    hist = [{"role": "user", "content": "What is GloVe?"}, {"role": "assistant", "content": "A word vector model."}]
+    expanded = a._retrieval_query("Give an example of it", hist)
+    assert "GloVe" in expanded
+    assert "CONVERSATION HISTORY" in a._history_text(hist)
